@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby: ["3.2", "3.3", "3.4"]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+      - uses: ruby/setup-ruby@d45b1a4e94b71acab930e56e79c6aa188764e7f9 # v1.316.0
+        with:
+          ruby-version: ${{ matrix.ruby }}
+          bundler-cache: true
+      - name: Run test suite
+        run: bundle exec rake test
+      - name: Build and verify gem in isolation
+        run: |
+          gem build fluent-plugin-paymos.gemspec
+          gem install fluent-plugin-paymos-*.gem --no-document
+          cd /tmp
+          ruby -e 'require "fluent/plugin/in_paymos_webhook"; abort("missing version") unless Fluent::Plugin::Paymos::VERSION == "1.0.0"; plugin = Fluent::Plugin.new_input("paymos_webhook"); abort("wrong class") unless plugin.is_a?(Fluent::Plugin::PaymosWebhookInput)'
